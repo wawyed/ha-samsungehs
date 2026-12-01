@@ -30,7 +30,6 @@ from .const import (
     LOGGER,
     WRITE_ATTEMPTS,
     WRITE_VERIFY_DELAY,
-    WRITE_VERIFY_READ_TIMEOUT,
     WRITE_VERIFY_READS,
     WRITE_VERIFY_TOLERANCE,
 )
@@ -129,10 +128,9 @@ async def _async_read_back(
     """Read every written message back: True if all applied, None if unreadable."""
     for message, expected in values.items():
         try:
-            reported = await asyncio.wait_for(
-                device.get_attribute(message, requires_read=True),
-                timeout=WRITE_VERIFY_READ_TIMEOUT,
-            )
+            # pysamsungnasa waits for a fresh reply and raises TimeoutError
+            # after its own limit (10 s in 3.0.3).
+            reported = await device.get_attribute(message, requires_read=True)
         except TimeoutError:
             return None
         if not _value_applied(message, expected, reported.VALUE):

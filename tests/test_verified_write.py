@@ -1,5 +1,6 @@
 """Control writes are confirmed by reading the value back from the unit."""
 
+import asyncio
 from collections.abc import Iterable
 from typing import Any
 from unittest.mock import AsyncMock
@@ -25,6 +26,7 @@ class FakeDevice:
         """Script the values each message reads back as, in order."""
         self._reads = {message: iter(values) for message, values in reads.items()}
         self.read_calls: list[tuple[type[BaseMessage], bool]] = []
+        self.read_delay = 0.0
         self.write_attribute = AsyncMock()
         self.write_attributes = AsyncMock()
 
@@ -33,6 +35,7 @@ class FakeDevice:
     ) -> BaseMessage:
         """Return the next scripted read-back, or raise it."""
         self.read_calls.append((attribute, requires_read))
+        await asyncio.sleep(self.read_delay)
         value = next(self._reads[attribute])
         if isinstance(value, Exception):
             raise value
@@ -132,3 +135,13 @@ async def test_several_values_in_one_packet() -> None:
     device.write_attributes.assert_awaited_once_with(values, mode=DataType.REQUEST)
     device.write_attribute.assert_not_awaited()
     assert {call[0] for call in device.read_calls} == set(values)
+
+
+async def test_slow_read_back_is_waited_for(caplog: pytest.LogCaptureFixture) -> None:
+    """A read-back queued behind polling is waited for; the library sets the limit."""
+    device = FakeDevice({DhwTargetTemperature: [62.5]})
+    device.read_delay = 3.2  # longer than the old 3 s read timeout
+    await async_write_verified(device, {DhwTargetTemperature: 62.5})
+    assert device.read_calls == [(DhwTargetTemperature, True)]
+    assert device.write_attribute.await_count == 1
+    assert "could not be confirmed" not in caplog.text
