@@ -137,3 +137,16 @@ async def test_failed_unload(
     finally:
         # HA makes failed unloads non-recoverable. Release the test resources.
         assert await async_unload_entry(hass, integration)
+
+
+async def test_bus_idle_gap(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_nasa: MagicMock
+) -> None:
+    """The client waits 100 ms of bus silence before sending, from the start."""
+    client = mock_nasa.return_value
+    gaps: list[float] = []
+    client.start.side_effect = lambda: gaps.append(client.client._bus_idle_gap)
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert gaps == [0.1]
