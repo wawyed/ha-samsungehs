@@ -9,10 +9,14 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_POLL_INTERVAL,
     CONF_SETTINGS_POLL_INTERVAL,
+    DEFAULT_POLL_INTERVAL,
     DEFAULT_SETTINGS_POLL_INTERVAL,
     DOMAIN,
+    MAX_POLL_INTERVAL,
     MAX_SETTINGS_POLL_INTERVAL,
+    MIN_POLL_INTERVAL,
     MIN_SETTINGS_POLL_INTERVAL,
 )
 
@@ -26,6 +30,17 @@ MAIN_STEP_USER = vol.Schema(
 
 OPTIONS_SCHEMA = vol.Schema(
     {
+        vol.Required(
+            CONF_POLL_INTERVAL, default=DEFAULT_POLL_INTERVAL
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=MIN_POLL_INTERVAL,
+                max=MAX_POLL_INTERVAL,
+                step=1,
+                unit_of_measurement="s",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
         vol.Required(
             CONF_SETTINGS_POLL_INTERVAL, default=DEFAULT_SETTINGS_POLL_INTERVAL
         ): selector.NumberSelector(
@@ -156,13 +171,14 @@ class SamsungEhsOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(
         self, user_input: dict | None = None
     ) -> config_entries.ConfigFlowResult:
-        """Set how often settings are read."""
+        """Set how often live values and settings are read."""
         if user_input is not None:
             return self.async_create_entry(
                 data={
+                    CONF_POLL_INTERVAL: int(user_input[CONF_POLL_INTERVAL]),
                     CONF_SETTINGS_POLL_INTERVAL: int(
                         user_input[CONF_SETTINGS_POLL_INTERVAL]
-                    )
+                    ),
                 }
             )
         return self.async_show_form(

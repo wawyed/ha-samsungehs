@@ -21,7 +21,9 @@ from pysamsungnasa.protocol.factory.messages.basic import (
 )
 
 from .const import (
+    CONF_POLL_INTERVAL,
     CONF_SETTINGS_POLL_INTERVAL,
+    DEFAULT_POLL_INTERVAL,
     DEFAULT_SETTINGS_POLL_INTERVAL,
     DOMAIN,
     LOGGER,
@@ -66,7 +68,9 @@ async def async_setup_entry(
         config_entry=entry,
         logger=LOGGER,
         name=DOMAIN,
-        update_interval=timedelta(seconds=15),
+        update_interval=timedelta(
+            seconds=entry.options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        ),
     )
     coordinator.settings_poll_interval = timedelta(
         minutes=entry.options.get(
