@@ -518,6 +518,7 @@ class SamsungEHSNumber(SamsungEhsEntity, NumberEntity):
             message=description.message,
             key=description.key,
             requires_read=description.requires_read,
+            setting=True,
             subentry=subentry,
         )
         self.entity_description = description
@@ -553,3 +554,5 @@ class SamsungEHSNumber(SamsungEhsEntity, NumberEntity):
             await self.entity_description.write_fn(self._device, value)
         else:
             await self._device.write_attribute(self._message, value=value)
+        # Settings are polled slowly: show the unit's new value now.
+        await self._async_read_back()

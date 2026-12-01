@@ -165,6 +165,7 @@ class SamsungEHSSelect(SamsungEhsEntity, SelectEntity):
             message=description.message,
             key=description.key,
             requires_read=description.requires_read,
+            setting=True,
             subentry=subentry,
         )
         self.entity_description = description
@@ -197,4 +198,6 @@ class SamsungEHSSelect(SamsungEhsEntity, SelectEntity):
         for member in self.entity_description.options:
             if member.name.replace("_", " ").lower() == option.lower():
                 await self._device.write_attribute(self._message, value=member)
+                # Settings are polled slowly: show the unit's new value now.
+                await self._async_read_back()
                 return
