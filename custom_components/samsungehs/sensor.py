@@ -111,6 +111,9 @@ class SamsungEhsSensorEntityDescription(SensorEntityDescription):
     message: type[BaseMessage] | None = None
     value_fn: Callable[[NasaDevice], Any] | None = None
     enabled_message: type[BaseMessage] | None = None
+    # Raw payload the unit sends when no reading is available (e.g. no sensor
+    # connected). Only for sensors where that payload can't be a real value.
+    no_reading_payload: bytes | None = None
 
 
 def _three_way_valve(device: NasaDevice) -> str | None:
@@ -395,6 +398,8 @@ INDOOR_ENTITY_DESCRIPTIONS: tuple[SamsungEhsSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         message=indoor.InRoomTempZone1Message,
         enabled_message=indoor.InRoomTempSensorMessage,
+        # 0xFFFF (-0.1 °C) means no remote room sensor is connected.
+        no_reading_payload=b"\xff\xff",
         requires_read=True,
     ),
     SamsungEhsSensorEntityDescription(
@@ -405,6 +410,8 @@ INDOOR_ENTITY_DESCRIPTIONS: tuple[SamsungEhsSensorEntityDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         message=indoor.InRoomTempZone2Message,
         enabled_message=indoor.InRoomTempSensorZone2Message,
+        # 0xFFFF (-0.1 °C) means no remote room sensor is connected.
+        no_reading_payload=b"\xff\xff",
         requires_read=True,
     ),
     SamsungEhsSensorEntityDescription(
@@ -598,6 +605,16 @@ class SamsungEhsSensor(SamsungEhsEntity, SensorEntity):
         return None
 
     @property
+    def _reports_no_reading(self) -> bool:
+        """Return True if the unit sent its "no reading" payload."""
+        payload = self.entity_description.no_reading_payload
+        message = self.entity_description.message
+        if payload is None or message is None:
+            return False
+        attribute = self._device.attributes.get(message.MESSAGE_ID)
+        return attribute is not None and payload == attribute.RAW_PAYLOAD
+
+    @property
     def available(self) -> bool:
         """Return if the sensor is available."""
         if not super().available:
@@ -606,7 +623,11 @@ class SamsungEhsSensor(SamsungEhsEntity, SensorEntity):
             if self.get_attribute(enabled_message) is not True:
                 return False
             value = self.get_attribute(self.entity_description.message)
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or self._reports_no_reading
+            ):
                 return False
         if (
             self.entity_description.value_fn is None
