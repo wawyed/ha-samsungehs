@@ -6,6 +6,13 @@ LOGGER: Logger = getLogger(__package__)
 
 DOMAIN = "samsungehs"
 
+# Settings (FSVs, modes, flags) are not broadcast and rarely change, so they
+# are polled far less often than live values. Minutes, set in the options.
+CONF_SETTINGS_POLL_INTERVAL = "settings_poll_interval"
+DEFAULT_SETTINGS_POLL_INTERVAL = 15
+MIN_SETTINGS_POLL_INTERVAL = 1
+MAX_SETTINGS_POLL_INTERVAL = 1440
+
 # Control writes are confirmed by reading the value back from the unit.
 WRITE_ATTEMPTS = 2  # first send plus one resend
 WRITE_VERIFY_READS = 3  # read-backs per send
