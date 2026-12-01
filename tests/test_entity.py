@@ -1,7 +1,8 @@
 """Entity registry identities, metadata and subscription cleanup."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -12,7 +13,7 @@ from pysamsungnasa.protocol.factory.messages.basic import (
 )
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from . import DOMAIN, entity_id
+from . import DOMAIN, Report, entity_id
 
 
 async def test_device_info(hass: HomeAssistant, integration: MockConfigEntry) -> None:
@@ -98,3 +99,22 @@ async def test_unload_missing_device(
     assert device._device_callbacks
     assert await hass.config_entries.async_unload(integration.entry_id)
     assert not device._device_callbacks
+
+
+@pytest.mark.platforms("sensor")
+async def test_device_report_does_not_request_refresh(
+    hass: HomeAssistant, integration: MockConfigEntry, report: Report
+) -> None:
+    """A device report updates entity state without forcing a coordinator poll."""
+    coordinator = integration.runtime_data.coordinator
+    with patch.object(
+        coordinator, "async_request_refresh", wraps=coordinator.async_request_refresh
+    ) as request_refresh:
+        report("200000", 0x4237, "0176")
+        report("200000", 0x4237, "0177")
+        await hass.async_block_till_done()
+    request_refresh.assert_not_called()
+    assert (
+        hass.states.get(entity_id(hass, "sensor", "dhw_tank_temperature")).state
+        == "37.5"
+    )

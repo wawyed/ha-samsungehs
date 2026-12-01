@@ -151,7 +151,17 @@ class SamsungEhsEntity(CoordinatorEntity[SamsungEhsDataUpdateCoordinator]):
             self._add_first_run_message(self._message)
 
         device = self._device
-        device.add_device_callback(self.async_schedule_update_ha_state)
+        device.add_device_callback(self._handle_device_update)
         self.async_on_remove(
-            partial(device.remove_device_callback, self.async_schedule_update_ha_state)
+            partial(device.remove_device_callback, self._handle_device_update)
         )
+
+    def _handle_device_update(self, *_args: object) -> None:
+        """Write the new state after the device reports a value."""
+        # The library calls device callbacks with the device as an argument.
+        # Passing that straight to async_schedule_update_ha_state made it a
+        # truthy force_refresh, so every packet forced async_update on every
+        # entity of the device, and each of those requested a coordinator
+        # refresh: the coordinator then polled every 10 s (the refresh
+        # debouncer cooldown) instead of its 15 s interval.
+        self.async_schedule_update_ha_state()
