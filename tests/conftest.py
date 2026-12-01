@@ -1,18 +1,21 @@
 """Home Assistant fixtures with the NASA library mocked at the I/O boundary."""
 
 from collections.abc import Callable, Generator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from pysamsungnasa import SamsungNasa
+from pysamsungnasa.device import NasaDevice
 from pysamsungnasa.protocol.factory.messages import MESSAGE_PARSERS
 from pysamsungnasa.protocol.factory.messages.basic import (
     DbCodeMiComMainMessage,
     ProductModelName,
     SerialNumber,
 )
+from pysamsungnasa.protocol.factory.types import BaseMessage
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     load_json_object_fixture,
@@ -80,6 +83,41 @@ def mock_config_entry() -> MockConfigEntry:
     )
 
 
+def _read_attribute(device: NasaDevice) -> Callable[..., BaseMessage]:
+    """Return what the fake unit holds for a message, or an empty value."""
+
+    def read(attribute: type[BaseMessage], **_: Any) -> BaseMessage:
+        return device.attributes.get(attribute.MESSAGE_ID) or attribute(value=None)
+
+    return read
+
+
+def _apply_write(device: NasaDevice) -> Callable[..., None]:
+    """Make the fake unit apply a written value, like a real one does."""
+
+    def write(message: type[BaseMessage], value: Any, **_: Any) -> None:
+        device.attributes[message.MESSAGE_ID] = message(value=value)
+
+    return write
+
+
+def _apply_writes(device: NasaDevice) -> Callable[..., None]:
+    """Make the fake unit apply several written values."""
+
+    def write(values: dict[type[BaseMessage], Any], **_: Any) -> None:
+        for message, value in values.items():
+            device.attributes[message.MESSAGE_ID] = message(value=value)
+
+    return write
+
+
+@pytest.fixture(autouse=True)
+def no_write_verify_delay() -> Generator[None]:
+    """Read write confirmations back without waiting."""
+    with patch("custom_components.samsungehs.helpers.WRITE_VERIFY_DELAY", 0):
+        yield
+
+
 @pytest.fixture
 def nasa_client_factory() -> Callable[[str, list[str]], SamsungNasa]:
     """Create independent real NASA devices with mocked transport operations."""
@@ -107,11 +145,9 @@ def nasa_client_factory() -> Callable[[str, list[str]], SamsungNasa]:
                     ),
                 }
             )
-            device.get_attribute = AsyncMock(
-                side_effect=lambda attribute, **_: attribute(value=None)
-            )
-            device.write_attribute = AsyncMock()
-            device.write_attributes = AsyncMock()
+            device.get_attribute = AsyncMock(side_effect=_read_attribute(device))
+            device.write_attribute = AsyncMock(side_effect=_apply_write(device))
+            device.write_attributes = AsyncMock(side_effect=_apply_writes(device))
         return client
 
     return create
