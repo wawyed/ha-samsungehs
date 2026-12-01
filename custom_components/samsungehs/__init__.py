@@ -20,7 +20,7 @@ from pysamsungnasa.protocol.factory.messages.basic import (
     SerialNumber,
 )
 
-from .const import DOMAIN, LOGGER
+from .const import BUS_IDLE_GAP, DOMAIN, LOGGER
 from .coordinator import SamsungEhsDataUpdateCoordinator
 from .data import SamsungEhsConfigEntry, SamsungEhsData
 from .devices import async_trigger_discovered_device
@@ -79,6 +79,8 @@ async def async_setup_entry(
         },
         new_device_event_handler=trigger_new_device,
     )
+    # pysamsungnasa has no setting for this yet, so set the client attribute.
+    client.client._bus_idle_gap = BUS_IDLE_GAP  # noqa: SLF001
     entry.runtime_data = SamsungEhsData(
         client=client,
         coordinator=coordinator,
