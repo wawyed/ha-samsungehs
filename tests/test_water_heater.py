@@ -1,9 +1,10 @@
 """Water heater operation, readings and service writes."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from pysamsungnasa.protocol.enum import DataType, DhwOpMode
 from pysamsungnasa.protocol.factory.messages.indoor import (
     DhwTargetTemperature,
@@ -77,5 +78,28 @@ async def test_power(
         data["operation_mode"] = "off"
     await hass.services.async_call("water_heater", action, data, blocking=True)
     mock_nasa.return_value.devices["200000"].write_attribute.assert_awaited_once_with(
-        InDhwWaterHeaterPower, value=value, mode=DataType.REQUEST
+        InDhwWaterHeaterPower, value, mode=DataType.REQUEST
     )
+
+
+@pytest.mark.parametrize(
+    ("action", "data"),
+    [
+        ("set_temperature", {"temperature": 41}),
+        ("turn_off", {}),
+    ],
+)
+async def test_ignored_command_is_resent_and_reported(
+    hass: HomeAssistant, mock_nasa: MagicMock, action: str, data: dict
+) -> None:
+    """A command the unit does not apply is sent again, then reported as failed."""
+    device = mock_nasa.return_value.devices["200000"]
+    device.write_attribute = AsyncMock()  # the unit ignores the command
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "water_heater",
+            action,
+            {"entity_id": entity_id(hass, "water_heater", "dhw"), **data},
+            blocking=True,
+        )
+    assert device.write_attribute.await_count == 2

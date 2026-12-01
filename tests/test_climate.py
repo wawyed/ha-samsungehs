@@ -1,9 +1,10 @@
 """Climate states and actions follow the device's temperature-control source."""
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from pysamsungnasa.protocol.enum import DataType, InOperationMode, InOperationPower
 from pysamsungnasa.protocol.factory.messages import MESSAGE_PARSERS, indoor
 from pysamsungnasa.protocol.factory.messages.outdoor import (
@@ -206,3 +207,30 @@ async def test_remote_controller_does_not_override(
     state = hass.states.get(entity_id(hass, "climate", "heating"))
     assert state.attributes["current_temperature"] == 20.5
     assert state.attributes["temperature"] == 21.0
+
+
+@pytest.mark.parametrize(
+    ("action", "data", "method"),
+    [
+        ("turn_off", {}, "write_attribute"),
+        ("set_hvac_mode", {"hvac_mode": "cool"}, "write_attributes"),
+    ],
+)
+async def test_ignored_command_is_resent_and_reported(
+    hass: HomeAssistant,
+    mock_nasa: MagicMock,
+    action: str,
+    data: dict,
+    method: str,
+) -> None:
+    """A command the unit does not apply is sent again, then reported as failed."""
+    device = mock_nasa.return_value.devices["200000"]
+    setattr(device, method, AsyncMock())  # the unit ignores the command
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            "climate",
+            action,
+            {"entity_id": entity_id(hass, "climate", "heating"), **data},
+            blocking=True,
+        )
+    assert getattr(device, method).await_count == 2
