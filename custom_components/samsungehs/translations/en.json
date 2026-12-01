@@ -44,10 +44,12 @@
             "init": {
                 "title": "Samsung EHS options",
                 "data": {
+                    "poll_interval": "Live poll interval",
                     "settings_poll_interval": "Settings refresh interval"
                 },
                 "data_description": {
-                    "settings_poll_interval": "How often (minutes) to read settings such as FSVs, outing mode and quiet mode. They are not broadcast by the unit and rarely change; live values are still read every 15 seconds. Use the Refresh settings button to read them at once."
+                    "poll_interval": "How often (seconds) to read live values the unit does not broadcast, such as DHW operating, the booster heater and the compressor. Longer means less bus traffic but slower updates of those values (and of the heating/hot water status built on them). Broadcast values are not affected.",
+                    "settings_poll_interval": "How often (minutes) to read settings such as installer settings (FSVs). They are not broadcast by the unit and rarely change; live values use the live poll interval. Use the Refresh settings button to read them at once."
                 }
             }
         }

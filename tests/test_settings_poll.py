@@ -6,11 +6,13 @@ from unittest.mock import MagicMock, call
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.samsungehs.const import (
+    CONF_POLL_INTERVAL,
     CONF_SETTINGS_POLL_INTERVAL,
+    DEFAULT_POLL_INTERVAL,
     DEFAULT_SETTINGS_POLL_INTERVAL,
 )
 from custom_components.samsungehs.data import SamsungEhsData
@@ -87,19 +89,39 @@ async def test_settings_interval(
 
 @pytest.mark.platforms("sensor")
 async def test_options_flow(hass: HomeAssistant, integration: MockConfigEntry) -> None:
-    """The settings interval is an option and takes effect after the reload."""
+    """Both poll intervals are options and take effect after the reload."""
+    coordinator = integration.runtime_data.coordinator
+    assert coordinator.update_interval == timedelta(seconds=DEFAULT_POLL_INTERVAL)
     result = await hass.config_entries.options.async_init(integration.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_SETTINGS_POLL_INTERVAL: 60}
+        result["flow_id"],
+        {CONF_POLL_INTERVAL: 30, CONF_SETTINGS_POLL_INTERVAL: 60},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert integration.options == {CONF_SETTINGS_POLL_INTERVAL: 60}
-    assert integration.runtime_data.coordinator.settings_poll_interval == timedelta(
-        minutes=60
-    )
+    assert integration.options == {
+        CONF_POLL_INTERVAL: 30,
+        CONF_SETTINGS_POLL_INTERVAL: 60,
+    }
+    coordinator = integration.runtime_data.coordinator
+    assert coordinator.update_interval == timedelta(seconds=30)
+    assert coordinator.settings_poll_interval == timedelta(minutes=60)
+
+
+@pytest.mark.platforms("sensor")
+@pytest.mark.parametrize("value", [4, 301])
+async def test_options_flow_limits(
+    hass: HomeAssistant, integration: MockConfigEntry, value: int
+) -> None:
+    """The live poll interval is limited to 5-300 seconds."""
+    result = await hass.config_entries.options.async_init(integration.entry_id)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {CONF_POLL_INTERVAL: value, CONF_SETTINGS_POLL_INTERVAL: 15},
+        )
 
 
 @pytest.mark.platforms("button")
