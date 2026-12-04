@@ -8,7 +8,7 @@ import pytest
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from pysamsungnasa import SamsungNasa
-from pysamsungnasa.device import NasaDevice
+from pysamsungnasa.device import NasaDevice, TransactionResult
 from pysamsungnasa.protocol.factory.messages import MESSAGE_PARSERS
 from pysamsungnasa.protocol.factory.messages.basic import (
     DbCodeMiComMainMessage,
@@ -111,13 +111,6 @@ def _apply_writes(device: NasaDevice) -> Callable[..., None]:
     return write
 
 
-@pytest.fixture(autouse=True)
-def no_write_verify_delay() -> Generator[None]:
-    """Read write confirmations back without waiting."""
-    with patch("custom_components.samsungehs.helpers.WRITE_VERIFY_DELAY", 0):
-        yield
-
-
 @pytest.fixture
 def nasa_client_factory() -> Callable[[str, list[str]], SamsungNasa]:
     """Create independent real NASA devices with mocked transport operations."""
@@ -148,6 +141,9 @@ def nasa_client_factory() -> Callable[[str, list[str]], SamsungNasa]:
             device.get_attribute = AsyncMock(side_effect=_read_attribute(device))
             device.write_attribute = AsyncMock(side_effect=_apply_write(device))
             device.write_attributes = AsyncMock(side_effect=_apply_writes(device))
+            device.write_attributes_confirmed = AsyncMock(
+                return_value=TransactionResult(outcome="ack", verified=True)
+            )
         return client
 
     return create

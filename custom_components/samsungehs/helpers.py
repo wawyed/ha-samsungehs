@@ -1,7 +1,5 @@
 """Samsung EHS helper functions."""
 
-import asyncio
-from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -10,7 +8,6 @@ from pysamsungnasa.protocol.enum import (
     DataType,
     DhwReferenceTemp,
     InOperationMode,
-    InOperationPower,
     InUseThermostat,
     SamsungEnum,
 )
@@ -19,20 +16,13 @@ from pysamsungnasa.protocol.factory.messages.indoor import (
     InFsv2091UseThermostat1,
     InFsv2092UseThermostat2,
     InOperationModeMessage,
-    InOperationPowerMessage,
     InTargetTemperature,
     InWaterLawOffsetTemperature,
     InWaterOutletTargetTemperature,
 )
 from pysamsungnasa.protocol.factory.types import BaseMessage
 
-from .const import (
-    LOGGER,
-    WRITE_ATTEMPTS,
-    WRITE_VERIFY_DELAY,
-    WRITE_VERIFY_READS,
-    WRITE_VERIFY_TOLERANCE,
-)
+from .const import LOGGER, WRITE_RETRIES, WRITE_VERIFY_DELAY, WRITE_VERIFY_READS
 
 
 def get_temperature_control_mode(device: NasaDevice) -> str | None:
@@ -106,69 +96,35 @@ def convert_enum_to_select_options(enum_class: type[SamsungEnum]) -> list[str]:
     return [member.name.lower() for member in enum_class]
 
 
-def _value_applied(message: type[BaseMessage], expected: Any, reported: Any) -> bool:
-    """Return True when the unit reports the written value."""
-    if message is InOperationPowerMessage:
-        # The unit may report a different "on" state than the one written.
-        return (reported == InOperationPower.OFF) == (expected == InOperationPower.OFF)
-    numeric = (int, float)
-    if (
-        isinstance(expected, numeric)
-        and isinstance(reported, numeric)
-        and not isinstance(expected, bool)
-        and not isinstance(reported, bool)
-    ):
-        return abs(float(reported) - float(expected)) <= WRITE_VERIFY_TOLERANCE
-    return reported == expected
-
-
-async def _async_read_back(
-    device: NasaDevice, values: Mapping[type[BaseMessage], Any]
-) -> bool | None:
-    """Read every written message back: True if all applied, None if unreadable."""
-    for message, expected in values.items():
-        try:
-            # pysamsungnasa waits for a fresh reply and raises TimeoutError
-            # after its own limit (10 s in 3.0.3).
-            reported = await device.get_attribute(message, requires_read=True)
-        except TimeoutError:
-            return None
-        if not _value_applied(message, expected, reported.VALUE):
-            return False
-    return True
-
-
 async def async_write_verified(
-    device: NasaDevice, values: Mapping[type[BaseMessage], Any]
+    device: NasaDevice, values: dict[type[BaseMessage], Any]
 ) -> None:
     """
     Send values as one NASA request and confirm the unit applied them.
 
-    An ACK only proves the packet arrived. The values are read back, allowing
-    the unit a moment to apply them, and sent once more if it did not. A write
-    the unit keeps ignoring raises HomeAssistantError; a read-back the unit
-    never answers is logged and not treated as a failure.
+    The library reads the values back and resends once if the unit did not
+    apply them. A write known to have failed raises HomeAssistantError. One that
+    could not be read back is only logged, and one replaced by a newer command
+    is left to that command.
     """
-    unreadable = False
-    for _attempt in range(WRITE_ATTEMPTS):
-        if len(values) == 1:
-            ((message, value),) = values.items()
-            await device.write_attribute(message, value, mode=DataType.REQUEST)
-        else:
-            await device.write_attributes(dict(values), mode=DataType.REQUEST)
-        for _read in range(WRITE_VERIFY_READS):
-            await asyncio.sleep(WRITE_VERIFY_DELAY)
-            applied = await _async_read_back(device, values)
-            if applied:
-                return
-            if applied is None:
-                unreadable = True
-                break
-        if unreadable:
-            break
-    names = ", ".join(message.__name__ for message in values)
-    if unreadable:
-        LOGGER.warning("Write of %s could not be confirmed: no read-back", names)
+    result = await device.write_attributes_confirmed(
+        values,
+        mode=DataType.REQUEST,
+        verify=True,
+        verify_delay=WRITE_VERIFY_DELAY,
+        verify_attempts=WRITE_VERIFY_READS,
+        retries=WRITE_RETRIES,
+    )
+    if result.verified or result.outcome == "superseded":
         return
-    msg = f"The heat pump did not apply {names} after {WRITE_ATTEMPTS} attempts"
+    names = ", ".join(message.__name__ for message in values)
+    if result.verified is False:
+        msg = f"The heat pump did not apply {names}"
+    elif result.outcome == "nack":
+        msg = f"The heat pump rejected {names}"
+    elif result.outcome == "failed":
+        msg = f"{names} could not be sent to the heat pump"
+    else:
+        LOGGER.warning("Write of %s could not be confirmed (%s)", names, result.outcome)
+        return
     raise HomeAssistantError(msg)
