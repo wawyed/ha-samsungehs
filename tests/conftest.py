@@ -16,11 +16,11 @@ from pysamsungnasa.protocol.factory.messages.basic import (
     SerialNumber,
 )
 from pysamsungnasa.protocol.factory.types import BaseMessage
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     load_json_object_fixture,
 )
-from pytest_homeassistant_custom_component.syrupy import HomeAssistantSnapshotExtension
+from pytest_homeassistant.syrupy import HomeAssistantSnapshotExtension
 from syrupy.assertion import SnapshotAssertion
 
 from custom_components.samsungehs import PLATFORMS

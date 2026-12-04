@@ -103,7 +103,7 @@ class SamsungEhsClimate(SamsungEhsEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TARGET_TEMPERATURE
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_translation_key = "heating"
     _attr_target_temperature_step = 0.1
 
@@ -121,7 +121,7 @@ class SamsungEhsClimate(SamsungEhsEntity, ClimateEntity):
         )  # No message number for this mode.
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return current temperature."""
         if not self.available:
             return None
@@ -139,7 +139,7 @@ class SamsungEhsClimate(SamsungEhsEntity, ClimateEntity):
         )
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return target temperature."""
         if not self.available:
             return None

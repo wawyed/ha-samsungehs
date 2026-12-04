@@ -103,7 +103,7 @@ def get_dict_value(
 
 def convert_enum_to_select_options(enum_class: type[SamsungEnum]) -> list[str]:
     """Convert a SamsungEnum class to a list of select options."""
-    return [member.name.replace("_", " ").lower() for member in enum_class]
+    return [member.name.lower() for member in enum_class]
 
 
 def _value_applied(message: type[BaseMessage], expected: Any, reported: Any) -> bool:

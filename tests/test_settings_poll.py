@@ -7,7 +7,7 @@ import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsungehs.const import (
     CONF_POLL_INTERVAL,
@@ -170,7 +170,7 @@ async def test_refresh_settings_button(
             0x406F,
             "00",
             "select_option",
-            {"option": "water out"},
+            {"option": "water_out"},
         ),
         ("switch", "quiet_mode", 0x4046, "00", "turn_on", {}),
         ("switch", "quiet_mode", 0x4046, "01", "turn_off", {}),

@@ -187,7 +187,7 @@ class SamsungEHSSelect(SamsungEhsEntity, SelectEntity):
             member = enum_class(value)
         except ValueError:
             return None
-        return member.name.replace("_", " ").lower()
+        return member.name.lower()
 
     @property
     def options(self) -> list[str]:
@@ -197,7 +197,7 @@ class SamsungEHSSelect(SamsungEhsEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Change the selected option."""
         for member in self.entity_description.options:
-            if member.name.replace("_", " ").lower() == option.lower():
+            if member.name.lower() == option.lower():
                 await self._device.write_attribute(
                     self._message, value=member, mode=DataType.REQUEST
                 )
